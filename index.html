@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Escáner de comidas</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      margin: 0; padding: 16px; background: #101418; color: #f0f0f0;
+    }
+    .pantalla { display: none; }
+    .pantalla.activa { display: block; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .sub { color: #9aa4ad; font-size: 14px; margin-bottom: 18px; }
+    label.campo { display: block; font-size: 13px; margin: 14px 0 5px; color: #9aa4ad; }
+    input, select {
+      width: 100%; font-size: 17px; padding: 13px; border-radius: 9px;
+      border: 1px solid #333c45; background: #1b2129; color: #f0f0f0;
+    }
+    button {
+      width: 100%; font-size: 18px; padding: 16px; margin-top: 18px;
+      border: none; border-radius: 10px; background: #2f6fed;
+      color: #fff; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { background: #4a5560; }
+    button.gris { background: #333c45; font-size: 15px; padding: 12px; }
+    .barra {
+      background: #1b2129; border-radius: 10px; padding: 11px 14px;
+      margin-bottom: 12px; font-size: 14px; line-height: 1.5;
+    }
+    .barra strong { font-size: 15px; }
+    .barra .dato { color: #9aa4ad; }
+    #camara { width: 100%; border-radius: 12px; overflow: hidden; background: #000; }
+    #camara video { width: 100% !important; border-radius: 12px; }
+    .estado-scan { text-align: center; font-size: 13px; color: #9aa4ad; margin-top: 10px; }
+    .overlay {
+      position: fixed; inset: 0; display: none; z-index: 50;
+      flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center;
+    }
+    .overlay.visible { display: flex; }
+    .overlay.verde { background: #12692f; }
+    .overlay.amarillo { background: #8a6100; }
+    .overlay.rojo { background: #8c1c25; }
+    .overlay.gris { background: #2b3138; }
+    .overlay .icono { font-size: 62px; line-height: 1; }
+    .overlay .titulo { font-size: 30px; font-weight: 800; margin: 14px 0 6px; }
+    .overlay .nombre { font-size: 23px; margin-bottom: 8px; }
+    .overlay .extra { font-size: 16px; opacity: .9; }
+    .overlay button { max-width: 260px; margin-top: 26px; background: rgba(0,0,0,.35); }
+    .err { color: #ff8a8a; font-size: 14px; margin-top: 10px; min-height: 18px; }
+    .link { text-align: center; font-size: 13px; color: #6ea0ff; margin-top: 16px; cursor: pointer; }
+    .ayuda { font-size: 12px; color: #7e8892; margin-top: 6px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+<!-- ============ CONFIGURACIÓN (una vez por dispositivo) ============ -->
+<div id="pConfig" class="pantalla activa">
+  <h1>Configuración</h1>
+  <div class="sub">Se guarda en este celular. Solo hay que hacerlo una vez.</div>
+
+  <label class="campo" for="inUrl">URL de la API (Apps Script)</label>
+  <input type="url" id="inUrl" placeholder="https://script.google.com/macros/s/.../exec">
+  <div class="ayuda">Es la URL que te dio Google al implementar la Web App, terminada en /exec.</div>
+
+  <button onclick="guardarUrl()">Continuar</button>
+  <div class="err" id="errUrl"></div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div id="pLogin" class="pantalla">
+  <h1>Ingreso de operador</h1>
+  <div class="sub">Identificate para empezar a escanear.</div>
+
+  <label class="campo" for="inOperador">Operador</label>
+  <select id="inOperador">
+    <option value="OP01">OP01</option>
+    <option value="OP02">OP02</option>
+    <option value="OP03">OP03</option>
+    <option value="OP04">OP04</option>
+  </select>
+
+  <label class="campo" for="inPin">PIN</label>
+  <input type="password" id="inPin" inputmode="numeric" placeholder="••••">
+
+  <button id="btnLogin" onclick="ingresar()">Ingresar</button>
+  <div class="err" id="errLogin"></div>
+  <div class="link" onclick="volverAConfig()">Cambiar la URL de la API</div>
+</div>
+
+<!-- ============ ESCANEO ============ -->
+<div id="pScan" class="pantalla">
+  <div class="barra">
+    <div><strong id="txtEvento">Evento</strong></div>
+    <div class="dato">Comida activa: <span id="txtComida">—</span></div>
+    <div class="dato">Operador: <span id="txtOperador">—</span> · <span id="txtModo">—</span></div>
+  </div>
+
+  <div id="camara"></div>
+  <div class="estado-scan" id="estadoScan">Iniciando cámara…</div>
+  <div class="err" id="errCamara"></div>
+
+  <button class="gris" onclick="modoManual()">Escribir código a mano</button>
+  <div class="link" onclick="salir()">Cambiar operador</div>
+</div>
+
+<!-- ============ MANUAL ============ -->
+<div id="pManual" class="pantalla">
+  <h1>Código manual</h1>
+  <div class="sub">Usalo si el QR está dañado o no se deja leer.</div>
+  <label class="campo" for="inQr">QR_ID</label>
+  <input type="text" id="inQr" autocomplete="off" autocapitalize="characters" placeholder="Ej: P0001">
+  <button onclick="registrarManual()">REGISTRAR</button>
+  <button class="gris" onclick="volverAEscanear()">Volver a la cámara</button>
+</div>
+
+<!-- ============ RESULTADO A PANTALLA COMPLETA ============ -->
+<div class="overlay" id="overlay">
+  <div class="icono" id="ovIcono"></div>
+  <div class="titulo" id="ovTitulo"></div>
+  <div class="nombre" id="ovNombre"></div>
+  <div class="extra" id="ovExtra"></div>
+  <button onclick="cerrarOverlay()">Listo — siguiente</button>
+</div>
+
+<script>
+'use strict';
+
+var CLAVE_URL = 'sistema_comidas_url';
+var SEGUNDOS_RESULTADO = 5;
+
+var apiUrl = null;
+var operador = null;
+var pin = null;
+var lector = null;
+var ocupado = false;
+var timerOverlay = null;
+var ultimoCodigo = null;
+var ultimoMomento = 0;
+
+// ---------------- Navegación entre pantallas ----------------
+function mostrar(id) {
+  ['pConfig', 'pLogin', 'pScan', 'pManual'].forEach(function (p) {
+    document.getElementById(p).classList.remove('activa');
+  });
+  document.getElementById(id).classList.add('activa');
+}
+
+// ---------------- Arranque ----------------
+(function iniciar() {
+  var guardada = localStorage.getItem(CLAVE_URL);
+  if (guardada) {
+    apiUrl = guardada;
+    document.getElementById('inUrl').value = guardada;
+    mostrar('pLogin');
+  } else {
+    mostrar('pConfig');
+  }
+})();
+
+function guardarUrl() {
+  var valor = document.getElementById('inUrl').value.trim();
+  var err = document.getElementById('errUrl');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(valor)) {
+    err.textContent = 'La URL debe empezar con https://script.google.com/macros/s/ y terminar en /exec';
+    return;
+  }
+  apiUrl = valor;
+  localStorage.setItem(CLAVE_URL, valor);
+  err.textContent = '';
+  mostrar('pLogin');
+}
+
+function volverAConfig() { mostrar('pConfig'); }
+
+// ---------------- Llamada a la API ----------------
+// Se usa Content-Type text/plain a propósito: evita el pedido previo de
+// permisos (preflight) que Apps Script no sabe responder.
+function llamarApi(cuerpo) {
+  return fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(cuerpo),
+    redirect: 'follow'
+  }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+// ---------------- Login ----------------
+function ingresar() {
+  var boton = document.getElementById('btnLogin');
+  var err = document.getElementById('errLogin');
+  operador = document.getElementById('inOperador').value;
+  pin = document.getElementById('inPin').value.trim();
+
+  err.textContent = '';
+  boton.disabled = true;
+  boton.textContent = 'Verificando…';
+
+  llamarApi({ accion: 'login', operador: operador, pin: pin })
+    .then(function (resp) {
+      boton.disabled = false;
+      boton.textContent = 'Ingresar';
+      if (!resp.ok) { err.textContent = resp.mensaje || 'No se pudo ingresar.'; return; }
+      document.getElementById('txtEvento').textContent = resp.nombreEvento || 'Evento';
+      document.getElementById('txtOperador').textContent = operador;
+      document.getElementById('txtModo').textContent = 'Modo ' + (resp.modo || '?');
+      document.getElementById('txtComida').textContent = resp.comidaActiva || 'Ninguna';
+      mostrar('pScan');
+      arrancarCamara();
+    })
+    .catch(function (e) {
+      boton.disabled = false;
+      boton.textContent = 'Ingresar';
+      err.textContent = 'No se pudo conectar con el servidor (' + e.message +
+        '). Revisá la URL de la API y que esté publicada para "Cualquier usuario".';
+    });
+}
+
+function salir() {
+  detenerCamara();
+  pin = null;
+  document.getElementById('inPin').value = '';
+  mostrar('pLogin');
+}
+
+// ---------------- Cámara continua ----------------
+function arrancarCamara() {
+  var err = document.getElementById('errCamara');
+  err.textContent = '';
+  document.getElementById('estadoScan').textContent = 'Iniciando cámara…';
+
+  try {
+    lector = new Html5Qrcode('camara', { verbose: false });
+    lector.start(
+      { facingMode: 'environment' },
+      {
+        fps: 12,
+        qrbox: function (ancho, alto) {
+          var lado = Math.floor(Math.min(ancho, alto) * 0.75);
+          return { width: lado, height: lado };
+        },
+        aspectRatio: 1.0
+      },
+      function (texto) { alDetectar(texto); },
+      function () { /* fotograma sin QR: normal, no hacemos nada */ }
+    ).then(function () {
+      document.getElementById('estadoScan').textContent = 'Apuntá al QR — se registra solo';
+    }).catch(function (e) {
+      err.textContent = 'No se pudo abrir la cámara: ' + e +
+        '. Revisá el permiso de cámara del navegador, o usá el modo manual.';
+      document.getElementById('estadoScan').textContent = '';
+    });
+  } catch (e) {
+    err.textContent = 'No se pudo iniciar la cámara: ' + e;
+  }
+}
+
+function detenerCamara() {
+  if (lector) {
+    try { lector.stop().then(function () { lector.clear(); }).catch(function () { }); }
+    catch (e) { }
+    lector = null;
+  }
+}
+
+// Evita que el mismo QR se procese muchas veces seguidas mientras sigue
+// frente a la cámara (la cámara lee ~12 veces por segundo).
+function alDetectar(texto) {
+  var ahora = Date.now();
+  if (ocupado) return;
+  if (texto === ultimoCodigo && (ahora - ultimoMomento) < 4000) return;
+  ultimoCodigo = texto;
+  ultimoMomento = ahora;
+  registrar(texto);
+}
+
+// ---------------- Modo manual ----------------
+function modoManual() {
+  detenerCamara();
+  mostrar('pManual');
+  document.getElementById('inQr').focus();
+}
+function volverAEscanear() {
+  mostrar('pScan');
+  arrancarCamara();
+}
+function registrarManual() {
+  var v = document.getElementById('inQr').value.trim();
+  if (!v) return;
+  document.getElementById('inQr').value = '';
+  registrar(v);
+}
+document.getElementById('inQr').addEventListener('keypress', function (e) {
+  if (e.key === 'Enter') registrarManual();
+});
+
+// ---------------- Registro ----------------
+function registrar(qrId) {
+  if (ocupado) return;
+  ocupado = true;
+  vibrar(40);
+  pintarOverlay('gris', '⏳', 'Registrando…', '', '');
+
+  llamarApi({ accion: 'escanear', operador: operador, pin: pin, qrId: qrId })
+    .then(function (resp) {
+      mostrarResultado(resp);
+    })
+    .catch(function (e) {
+      mostrarResultado({
+        success: false, status: 'SYSTEM_ERROR',
+        mensaje: 'Sin conexión con el servidor (' + e.message + ')'
+      });
+    });
+}
+
+function mostrarResultado(resp) {
+  var color = 'rojo', icono = '❌', titulo = resp.status;
+  var nombre = (resp.nombre ? (resp.nombre + ' ' + (resp.apellido || '')).trim() : '');
+  var extra = '';
+
+  if (resp.status === 'SUCCESS') {
+    color = 'verde'; icono = '✅'; titulo = 'PRESENTE';
+    extra = (resp.comida || '') + (resp.turno ? ' · Turno ' + resp.turno : '');
+    vibrar(120);
+  } else if (resp.status === 'ALREADY_REGISTERED') {
+    color = 'amarillo'; icono = '⚠️'; titulo = 'YA REGISTRADO';
+    extra = resp.comida || '';
+    vibrar([80, 60, 80]);
+  } else if (resp.status === 'OUTSIDE_SHIFT') {
+    color = 'amarillo'; icono = '🕒'; titulo = 'FUERA DE TURNO';
+    extra = (resp.comida || '') + (resp.turno ? ' · Turno ' + resp.turno : '');
+    vibrar([80, 60, 80]);
+  } else if (resp.status === 'INVALID_QR') {
+    titulo = 'QR NO VÁLIDO'; extra = resp.mensaje || '';
+    vibrar([120, 80, 120]);
+  } else if (resp.status === 'INACTIVE_PARTICIPANT') {
+    titulo = 'PARTICIPANTE INACTIVO'; extra = resp.mensaje || '';
+    vibrar([120, 80, 120]);
+  } else if (resp.status === 'NO_ACTIVE_MEAL') {
+    titulo = 'SIN COMIDA ACTIVA'; extra = resp.mensaje || '';
+    vibrar([120, 80, 120]);
+  } else {
+    titulo = 'ERROR'; extra = resp.mensaje || '';
+    vibrar([120, 80, 120]);
+  }
+
+  pintarOverlay(color, icono, titulo, nombre, extra);
+
+  if (timerOverlay) clearTimeout(timerOverlay);
+  timerOverlay = setTimeout(cerrarOverlay, SEGUNDOS_RESULTADO * 1000);
+}
+
+function pintarOverlay(color, icono, titulo, nombre, extra) {
+  document.getElementById('ovIcono').textContent = icono;
+  document.getElementById('ovTitulo').textContent = titulo;
+  document.getElementById('ovNombre').textContent = nombre;
+  document.getElementById('ovExtra').textContent = extra;
+  document.getElementById('overlay').className = 'overlay visible ' + color;
+}
+
+function cerrarOverlay() {
+  if (timerOverlay) { clearTimeout(timerOverlay); timerOverlay = null; }
+  document.getElementById('overlay').className = 'overlay';
+  ocupado = false;
+  refrescarComida();
+}
+
+function vibrar(patron) {
+  if (navigator.vibrate) { try { navigator.vibrate(patron); } catch (e) { } }
+}
+
+// Refresca el cartel de comida activa de a ratos, por si cambia durante
+// el turno del operador (ej. termina el almuerzo y arranca la cena).
+function refrescarComida() {
+  if (!operador || !pin) return;
+  llamarApi({ accion: 'estado', operador: operador, pin: pin })
+    .then(function (r) {
+      if (r && r.ok) {
+        document.getElementById('txtComida').textContent = r.comidaActiva || 'Ninguna';
+        document.getElementById('txtModo').textContent = 'Modo ' + (r.modo || '?');
+      }
+    })
+    .catch(function () { /* si falla, dejamos el valor anterior */ });
+}
+</script>
+</body>
+</html>
