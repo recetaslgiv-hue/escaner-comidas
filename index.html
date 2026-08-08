@@ -131,7 +131,7 @@
 'use strict';
 
 var CLAVE_URL = 'sistema_comidas_url';
-var SEGUNDOS_RESULTADO = 5;
+var SEGUNDOS_RESULTADO = 3;
 
 var apiUrl = null;
 var operador = null;
@@ -241,12 +241,13 @@ function arrancarCamara() {
     lector.start(
       { facingMode: 'environment' },
       {
-        fps: 12,
+        fps: 20,
         qrbox: function (ancho, alto) {
-          var lado = Math.floor(Math.min(ancho, alto) * 0.75);
+          var lado = Math.floor(Math.min(ancho, alto) * 0.7);
           return { width: lado, height: lado };
         },
-        aspectRatio: 1.0
+        aspectRatio: 1.0,
+        disableFlip: true
       },
       function (texto) { alDetectar(texto); },
       function () { /* fotograma sin QR: normal, no hacemos nada */ }
@@ -275,7 +276,7 @@ function detenerCamara() {
 function alDetectar(texto) {
   var ahora = Date.now();
   if (ocupado) return;
-  if (texto === ultimoCodigo && (ahora - ultimoMomento) < 4000) return;
+  if (texto === ultimoCodigo && (ahora - ultimoMomento) < 2500) return;
   ultimoCodigo = texto;
   ultimoMomento = ahora;
   registrar(texto);
@@ -310,9 +311,14 @@ function registrar(qrId) {
 
   llamarApi({ accion: 'escanear', operador: operador, pin: pin, qrId: qrId })
     .then(function (resp) {
+      // Se libera el escáner APENAS responde el servidor, sin esperar a
+      // que se cierre el cartel. Así el operador puede pasar a la
+      // siguiente persona mientras el resultado anterior sigue visible.
+      ocupado = false;
       mostrarResultado(resp);
     })
     .catch(function (e) {
+      ocupado = false;
       mostrarResultado({
         success: false, status: 'SYSTEM_ERROR',
         mensaje: 'Sin conexión con el servidor (' + e.message + ')'
@@ -369,12 +375,16 @@ function cerrarOverlay() {
   if (timerOverlay) { clearTimeout(timerOverlay); timerOverlay = null; }
   document.getElementById('overlay').className = 'overlay';
   ocupado = false;
-  refrescarComida();
 }
 
 function vibrar(patron) {
   if (navigator.vibrate) { try { navigator.vibrate(patron); } catch (e) { } }
 }
+
+// Cada 60 segundos: refresca el cartel de comida activa Y, de paso,
+// mantiene "despierto" al servidor de Apps Script. Sin esto, tras unos
+// minutos sin uso el primer escaneo tarda mucho más (arranque en frío).
+setInterval(function () { refrescarComida(); }, 60000);
 
 // Refresca el cartel de comida activa de a ratos, por si cambia durante
 // el turno del operador (ej. termina el almuerzo y arranca la cena).
