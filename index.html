@@ -1,3 +1,6 @@
+
+
+Index · HTML
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -57,41 +60,43 @@
   </style>
 </head>
 <body>
-
+ 
 <!-- ============ CONFIGURACIÓN (una vez por dispositivo) ============ -->
 <div id="pConfig" class="pantalla activa">
   <h1>Configuración</h1>
   <div class="sub">Se guarda en este celular. Solo hay que hacerlo una vez.</div>
-
+ 
   <label class="campo" for="inUrl">URL de la API (Apps Script)</label>
   <input type="url" id="inUrl" placeholder="https://script.google.com/macros/s/.../exec">
   <div class="ayuda">Es la URL que te dio Google al implementar la Web App, terminada en /exec.</div>
-
+ 
   <button onclick="guardarUrl()">Continuar</button>
   <div class="err" id="errUrl"></div>
 </div>
-
+ 
 <!-- ============ LOGIN ============ -->
 <div id="pLogin" class="pantalla">
   <h1>Ingreso de operador</h1>
   <div class="sub">Identificate para empezar a escanear.</div>
-
+ 
   <label class="campo" for="inOperador">Operador</label>
   <select id="inOperador">
     <option value="OP01">OP01</option>
     <option value="OP02">OP02</option>
     <option value="OP03">OP03</option>
     <option value="OP04">OP04</option>
+    <option value="OP05">OP05</option>
+    <option value="OP06">OP06</option>
   </select>
-
+ 
   <label class="campo" for="inPin">PIN</label>
   <input type="password" id="inPin" inputmode="numeric" placeholder="••••">
-
+ 
   <button id="btnLogin" onclick="ingresar()">Ingresar</button>
   <div class="err" id="errLogin"></div>
   <div class="link" onclick="volverAConfig()">Cambiar la URL de la API</div>
 </div>
-
+ 
 <!-- ============ ESCANEO ============ -->
 <div id="pScan" class="pantalla">
   <div class="barra">
@@ -99,15 +104,15 @@
     <div class="dato">Comida activa: <span id="txtComida">—</span></div>
     <div class="dato">Operador: <span id="txtOperador">—</span> · <span id="txtModo">—</span></div>
   </div>
-
+ 
   <div id="camara"></div>
   <div class="estado-scan" id="estadoScan">Iniciando cámara…</div>
   <div class="err" id="errCamara"></div>
-
+ 
   <button class="gris" onclick="modoManual()">Escribir código a mano</button>
   <div class="link" onclick="salir()">Cambiar operador</div>
 </div>
-
+ 
 <!-- ============ MANUAL ============ -->
 <div id="pManual" class="pantalla">
   <h1>Código manual</h1>
@@ -117,7 +122,7 @@
   <button onclick="registrarManual()">REGISTRAR</button>
   <button class="gris" onclick="volverAEscanear()">Volver a la cámara</button>
 </div>
-
+ 
 <!-- ============ RESULTADO A PANTALLA COMPLETA ============ -->
 <div class="overlay" id="overlay">
   <div class="icono" id="ovIcono"></div>
@@ -126,13 +131,13 @@
   <div class="extra" id="ovExtra"></div>
   <button onclick="cerrarOverlay()">Listo — siguiente</button>
 </div>
-
+ 
 <script>
 'use strict';
-
+ 
 var CLAVE_URL = 'sistema_comidas_url';
 var SEGUNDOS_RESULTADO = 3;
-
+ 
 var apiUrl = null;
 var operador = null;
 var pin = null;
@@ -141,7 +146,7 @@ var ocupado = false;
 var timerOverlay = null;
 var ultimoCodigo = null;
 var ultimoMomento = 0;
-
+ 
 // ---------------- Navegación entre pantallas ----------------
 function mostrar(id) {
   ['pConfig', 'pLogin', 'pScan', 'pManual'].forEach(function (p) {
@@ -149,7 +154,7 @@ function mostrar(id) {
   });
   document.getElementById(id).classList.add('activa');
 }
-
+ 
 // ---------------- Arranque ----------------
 (function iniciar() {
   var guardada = localStorage.getItem(CLAVE_URL);
@@ -161,7 +166,7 @@ function mostrar(id) {
     mostrar('pConfig');
   }
 })();
-
+ 
 function guardarUrl() {
   var valor = document.getElementById('inUrl').value.trim();
   var err = document.getElementById('errUrl');
@@ -174,9 +179,9 @@ function guardarUrl() {
   err.textContent = '';
   mostrar('pLogin');
 }
-
+ 
 function volverAConfig() { mostrar('pConfig'); }
-
+ 
 // ---------------- Llamada a la API ----------------
 // Se usa Content-Type text/plain a propósito: evita el pedido previo de
 // permisos (preflight) que Apps Script no sabe responder.
@@ -191,18 +196,18 @@ function llamarApi(cuerpo) {
     return r.json();
   });
 }
-
+ 
 // ---------------- Login ----------------
 function ingresar() {
   var boton = document.getElementById('btnLogin');
   var err = document.getElementById('errLogin');
   operador = document.getElementById('inOperador').value;
   pin = document.getElementById('inPin').value.trim();
-
+ 
   err.textContent = '';
   boton.disabled = true;
   boton.textContent = 'Verificando…';
-
+ 
   llamarApi({ accion: 'login', operador: operador, pin: pin })
     .then(function (resp) {
       boton.disabled = false;
@@ -222,20 +227,20 @@ function ingresar() {
         '). Revisá la URL de la API y que esté publicada para "Cualquier usuario".';
     });
 }
-
+ 
 function salir() {
   detenerCamara();
   pin = null;
   document.getElementById('inPin').value = '';
   mostrar('pLogin');
 }
-
+ 
 // ---------------- Cámara continua ----------------
 function arrancarCamara() {
   var err = document.getElementById('errCamara');
   err.textContent = '';
   document.getElementById('estadoScan').textContent = 'Iniciando cámara…';
-
+ 
   try {
     lector = new Html5Qrcode('camara', { verbose: false });
     lector.start(
@@ -262,7 +267,7 @@ function arrancarCamara() {
     err.textContent = 'No se pudo iniciar la cámara: ' + e;
   }
 }
-
+ 
 function detenerCamara() {
   if (lector) {
     try { lector.stop().then(function () { lector.clear(); }).catch(function () { }); }
@@ -270,7 +275,7 @@ function detenerCamara() {
     lector = null;
   }
 }
-
+ 
 // Evita que el mismo QR se procese muchas veces seguidas mientras sigue
 // frente a la cámara (la cámara lee ~12 veces por segundo).
 function alDetectar(texto) {
@@ -281,7 +286,7 @@ function alDetectar(texto) {
   ultimoMomento = ahora;
   registrar(texto);
 }
-
+ 
 // ---------------- Modo manual ----------------
 function modoManual() {
   detenerCamara();
@@ -301,14 +306,14 @@ function registrarManual() {
 document.getElementById('inQr').addEventListener('keypress', function (e) {
   if (e.key === 'Enter') registrarManual();
 });
-
+ 
 // ---------------- Registro ----------------
 function registrar(qrId) {
   if (ocupado) return;
   ocupado = true;
   vibrar(40);
   pintarOverlay('gris', '⏳', 'Registrando…', '', '');
-
+ 
   llamarApi({ accion: 'escanear', operador: operador, pin: pin, qrId: qrId })
     .then(function (resp) {
       // Se libera el escáner APENAS responde el servidor, sin esperar a
@@ -325,12 +330,12 @@ function registrar(qrId) {
       });
     });
 }
-
+ 
 function mostrarResultado(resp) {
   var color = 'rojo', icono = '❌', titulo = resp.status;
   var nombre = (resp.nombre ? (resp.nombre + ' ' + (resp.apellido || '')).trim() : '');
   var extra = '';
-
+ 
   if (resp.status === 'SUCCESS') {
     color = 'verde'; icono = '✅'; titulo = 'PRESENTE';
     extra = (resp.comida || '') + (resp.turno ? ' · Turno ' + resp.turno : '');
@@ -356,13 +361,13 @@ function mostrarResultado(resp) {
     titulo = 'ERROR'; extra = resp.mensaje || '';
     vibrar([120, 80, 120]);
   }
-
+ 
   pintarOverlay(color, icono, titulo, nombre, extra);
-
+ 
   if (timerOverlay) clearTimeout(timerOverlay);
   timerOverlay = setTimeout(cerrarOverlay, SEGUNDOS_RESULTADO * 1000);
 }
-
+ 
 function pintarOverlay(color, icono, titulo, nombre, extra) {
   document.getElementById('ovIcono').textContent = icono;
   document.getElementById('ovTitulo').textContent = titulo;
@@ -370,22 +375,22 @@ function pintarOverlay(color, icono, titulo, nombre, extra) {
   document.getElementById('ovExtra').textContent = extra;
   document.getElementById('overlay').className = 'overlay visible ' + color;
 }
-
+ 
 function cerrarOverlay() {
   if (timerOverlay) { clearTimeout(timerOverlay); timerOverlay = null; }
   document.getElementById('overlay').className = 'overlay';
   ocupado = false;
 }
-
+ 
 function vibrar(patron) {
   if (navigator.vibrate) { try { navigator.vibrate(patron); } catch (e) { } }
 }
-
+ 
 // Cada 60 segundos: refresca el cartel de comida activa Y, de paso,
 // mantiene "despierto" al servidor de Apps Script. Sin esto, tras unos
 // minutos sin uso el primer escaneo tarda mucho más (arranque en frío).
 setInterval(function () { refrescarComida(); }, 60000);
-
+ 
 // Refresca el cartel de comida activa de a ratos, por si cambia durante
 // el turno del operador (ej. termina el almuerzo y arranca la cena).
 function refrescarComida() {
@@ -402,3 +407,4 @@ function refrescarComida() {
 </script>
 </body>
 </html>
+ 
